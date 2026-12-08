@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Natura 2000-områder i Tønder Kommune</title>
+
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+
+<style>
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: system-ui, sans-serif;
+}
+
+#kort {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+}
+
+#titel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 1.1rem;
+  background: rgba(255,255,255,.92);
+  box-shadow: 0 1px 4px rgba(0,0,0,.2);
+}
+
+#besked {
+  position: fixed;
+  top: 48px;
+  left: 12px;
+  right: 12px;
+  z-index: 2;
+  display: none;
+  padding: 8px 12px;
+  background: #fff3cd;
+  border-radius: 6px;
+}
+
+.maplibregl-popup-content {
+  max-width: min(300px, 85vw);
+  max-height: 50dvh;
+  overflow: auto;
+}
+</style>
+
+</head>
+<body>
+
+<h1 id="titel">Natura 2000-områder i Tønder Kommune</h1>
+
+<div id="besked"></div>
+<div id="kort"></div>
+
+<script>
+
+const kort = new maplibregl.Map({
+  container: 'kort',
+  style: 'https://tiles.openfreemap.org/styles/positron',
+  bounds: [[8.42,54.82],[9.35,55.28]],
+  attributionControl: false
+});
+
+kort.addControl(
+  new maplibregl.AttributionControl({
+    compact: false,
+    customAttribution: [
+      'Miljøministeriet, MiljøGIS',
+      'Indeholder data fra Klimadatastyrelsen, DAGI'
+    ]
+  })
+);
+
+kort.addControl(
+  new maplibregl.NavigationControl(),
+  'bottom-right'
+);
+
+function visBesked(tekst) {
+  const el = document.getElementById('besked');
+  el.textContent = tekst;
+  el.style.display = 'block';
+}
+
+const kildenavne = {};
+
+function tilføjKilde(id, navn, kilde) {
+  kildenavne[id] = navn;
+  kort.addSource(id, kilde);
+}
+
+kort.on('error', hændelse => {
+
+  console.error(hændelse.error);
+
+  const navn = kildenavne[hændelse.sourceId];
+
+  visBesked(
+    navn
+      ? 'Kunne ikke hente data fra ' + navn + '.'
+      : 'Der skete en fejl på kortet.'
+  );
+});
+
+kort.on('load', () => { const naturaUrl =
+    'https://wfs2-miljoegis.mim.dk/natur/ows?' +
+    'service=WFS&version=2.0.0&request=GetFeature' +
+    '&typeNames=natur:natura_2000_omraader' +
+    '&outputFormat=application/json' +
+    '&srsName=EPSG:4326' +
+    '&bbox=8.42,54.82,9.35,55.28,CRS:84';
+
+  const kommuneUrl =
+    'https://steenhulthin.github.io/byg-din-egen-gis-applikation/data/kommuneinddeling.geojson';
+
+  tilføjKilde(
+    'natura2000',
+    'Natura 2000-områder',
+    {
+      type: 'geojson',
+      data: naturaUrl
+    }
+  );
+
+  tilføjKilde(
+    'kommuner',
+    'Kommunegrænser',
+    {
+      type: 'geojson',
+      data: kommuneUrl
+    }
+  );
+
+  kort.addLayer({
+    id: 'natura2000-flade',
+    type: 'fill',
+    source: 'natura2000',
+    paint: {
+      'fill-color': '#3fa34d',
+      'fill-opacity': 0.35
+    }
+  });
+
+  kort.addLayer({
+    id: 'natura2000-kant',
+    type: 'line',
+    source: 'natura2000',
+    paint: {
+      'line-color': '#1b5e20',
+      'line-width': 2
+    }
+  });
+
+  kort.addLayer({
+    id: 'toender-graense',
+    type: 'line',
+    source: 'kommuner',
+    filter: ['==', ['get', 'navn'], 'Tønder'],
+    paint: {
+      'line-color': '#000000',
+      'line-width': 2
+    }
+  });
+
+  kort.on('click', 'natura2000-flade', e => {
+
+    const feature = e.features[0];
+    const p = feature.properties || {};
+
+    const navn =
+      p.n2000_navn ||
+      p.N2000_NAVN ||
+      p.navn ||
+      'Ukendt område';
+
+    const nummer =
+      p.n2000_nr ||
+      p.N2000_NR ||
+      '-';
+
+    new maplibregl.Popup()
+      .setLngLat(e.lngLat)
+      .setHTML(
+        `
+        <strong>${navn}</strong><br>
+        <b>Natura 2000-nummer:</b> ${nummer}
+        `
+      )
+      .addTo(kort);
+
+  });
+ kort.on('mouseenter', 'natura2000-flade', () => {
+    kort.getCanvas().style.cursor = 'pointer';
+  });
+
+  kort.on('mouseleave', 'natura2000-flade', () => {
+    kort.getCanvas().style.cursor = '';
+  });
+
+});
+
+</script>
+
+</body>
+</html>
